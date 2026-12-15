@@ -49,6 +49,11 @@ an empty class.
 The memory half has its own, independent problems: Lemma 3 is false as stated, and Theorem 2 and
 Corollary 2 have counterexamples in which an optimal algorithm **does** exist.
 
+**Is the title correct?** Not as a general claim, and not under the paper's definitions. Under
+weak optimality (correctness only when `SAT_{1:t} ≠ ∅`), both halves hold for clause tasks over
+`{0,1}ⁿ`: every weakly optimal algorithm decides SAT, and needs `2ⁿ − O(n)` bits of state. Both
+fail for interval tasks. See [Is the title correct?](#is-the-title-correct) below.
+
 ---
 
 ## Formal setting
@@ -262,12 +267,91 @@ equivalence-set and minimal-representation construction of Definitions 8–11.
 
 ---
 
+## Is the title correct?
+
+*Optimal continual learning has perfect memory and is NP-hard.*
+
+**Short answer.** It is not correct as a statement about all task classes, and the paper's
+arguments do not prove it under the paper's own definitions. Both halves are true, though, for a
+natural task class under the repaired definition (weak optimality), and both are machine-checked
+for that class in [`lean/OptimalCL/Title.lean`](lean/OptimalCL/Title.lean). A defensible title
+would be: *optimal continual learning can require perfect memory and can be NP-hard, depending on
+the task class.*
+
+### Under the literal Definition 5
+
+Neither half is established. Optimal algorithms exist only when `SAT_𝒬` has the finite
+intersection property (`exists_optimal_iff_fip`). In that case the decision problem of Lemma 2
+always has the answer "non-empty", and in the settings of Theorem 1, Corollary 1 and Examples 1–2
+no optimal algorithm exists at all. On the memory side, Theorem 2 and Corollary 2 have a
+counterexample with an optimal algorithm that keeps no memory (`theorem2_counterexample`).
+
+### Under weak optimality
+
+Weak optimality asks for `θ_t ∈ SAT_{1:t}` only when `SAT_{1:t} ≠ ∅`. Weakly optimal algorithms
+exist for every task class: `interAlg` stores `SAT_{1:t}` and outputs a point of it
+(`interAlg_weaklyOptimal`). So, unlike Theorem 1, statements about them are not vacuous.
+
+**"is NP-hard": true for clause tasks, false in general.** Take `Θ = {0,1}ⁿ`, let each task be a
+clause, and let `𝒞(θ, c) = 1` iff `θ` satisfies `c` (`clauses n`). Feed the clauses of a CNF
+formula `φ` to *any* weakly optimal algorithm `𝒜` and evaluate `φ` at its last output:
+
+> **Theorem (`clauses_decide_sat`).** `cnfEval (𝒜.run φ).1 φ = decide (φ is satisfiable)`.
+
+So if the map `φ ↦ θ_T` of some weakly optimal algorithm were computable in polynomial time, SAT
+would be in P. The extra work is one linear-time evaluation of `φ`. The same holds with tasks
+restricted to 3-clauses. Theobald's result on tropical hypersurfaces gives a second NP-hard class
+(not formalised). Hardness is not universal, though. For polytope tasks (Example 1),
+`SAT_{1:t} ≠ ∅` is a linear-programming feasibility problem, solvable in polynomial time. For
+interval tasks (Example 1 with `d = 1`) the clamp update `θ_t = clamp(θ_{t−1}, [a_t, b_t])` does
+O(1) work per task (`clampAlg_weaklyOptimal`).
+
+**"has perfect memory": true for expressive task classes, false in general.** Call a task class
+*expressive* if every subset of `Θ` is `SAT_{1:t}` for some admissible task sequence
+(`Setting.Expressive`). Clause tasks are expressive: a set `A` is cut out by one clause `x ≠ z`
+for each `z ∉ A` (`clauses_expressive`).
+
+> **Theorem (`comparable_of_run_eq`).** In an expressive setting, if two histories lead a weakly
+> optimal algorithm to the same state `(θ_t, I_t)`, their solution sets are nested.
+>
+> **Theorem (`choose_le_card_states`, `two_pow_le_card_states`).** If moreover `|Θ| = N` is
+> finite, every weakly optimal algorithm has at least `C(N, ⌊N/2⌋) ≥ 2ᴺ / (N + 1)` states.
+
+*Proof idea.* If `SAT(H)` and `SAT(H')` are not nested, the continuation `G` with
+`SAT(G) = SAT(H) Δ SAT(H')` is feasible after `H` and after `H'`, but `SAT(H) ∩ SAT(H') ∩ SAT(G) = ∅`.
+So the two states must differ (`same_state_common_point`). The `⌊N/2⌋`-subsets of `Θ` form an
+antichain, and `2ᴺ = Σ_k C(N, k) ≤ (N + 1) · C(N, ⌊N/2⌋)`.
+
+So the information state carries at least `N − log₂(N (N + 1))` bits about the past. Storing
+`SAT_{1:t}` exactly takes `N` bits, and `interAlg` does that. This is perfect memory up to
+`O(log N)` bits. For clause tasks over `n` variables (`N = 2ⁿ`), every weakly optimal algorithm
+satisfies `2^(2ⁿ) ≤ (2ⁿ + 1) · 2ⁿ · |ℐ|` (`clauses_memory`), so it needs at least `2ⁿ − 2n − 1`
+bits of state. This is exponential in the size of a single task. The bound concerns information,
+not computation: it holds for every weakly optimal algorithm, efficient or not.
+
+The state need not determine `SAT_{1:t}` exactly, because nested histories may share a state (as
+in `jumpAlg`). So the result is "perfect memory up to a chain", not Definition 11 verbatim.
+Perfect memory is not universal either. Interval tasks admit a weakly optimal algorithm with no
+information state (`title_fails_intervals`), and `rays` admits an optimal one
+(`theorem2_counterexample`). Neither class is expressive.
+
+**Both halves together.** `title_clauses` packages the three facts for clause tasks over `n`
+variables: weakly optimal algorithms exist, each of them decides SAT, and each of them needs
+`2ⁿ − O(n)` bits of memory.
+
+| Claim in the title | Literal Definition 5 | Weak optimality |
+|---|---|---|
+| "is NP-hard" | not established (vacuous / trivial) | true for clause tasks (`clauses_decide_sat`); false for interval and polytope tasks |
+| "has perfect memory" | false in general (`theorem2_counterexample`) | true up to `O(log N)` bits for expressive classes (`two_pow_le_card_states`, `clauses_memory`); false for intervals and rays |
+
+---
+
 ## Scope of the formalisation
 
 * **Not formalised:** NP-hardness itself, P vs NP, the results of Theobald and Tiwary, and LP
   being in P. Mathlib has no complexity-class library suited to this. The relevant reductions are
-  formalised as plain logical statements (`prop1_repaired`, `lemma2_repaired`), and the
-  complexity remarks above are marked as unverified mathematics.
+  formalised as plain logical statements (`prop1_repaired`, `lemma2_repaired`,
+  `clauses_decide_sat`), and the complexity remarks above are marked as unverified mathematics.
 * **Modelling choices** that could be contested, and why they do not affect the verdicts:
   * Tasks are an abstract type. The paper's proofs never use the structure of `𝒫(𝒳 × 𝒴)`, and
     Example 1 is formalised concretely with real-valued data.

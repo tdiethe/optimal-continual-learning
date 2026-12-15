@@ -5,4 +5,5 @@ import OptimalCL.Theorem1
 import OptimalCL.Equivalence
 import OptimalCL.Memory
 import OptimalCL.Intervals
+import OptimalCL.Title
 import OptimalCL.Summary

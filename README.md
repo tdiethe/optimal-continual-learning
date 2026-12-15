@@ -21,6 +21,15 @@ A machine-checked proof audit of
    satisfies all their assumptions and does not have perfect memory.
 5. What survives: Lemma 1, Supp. Prop. 2, a repaired search-to-decision reduction, and a correct
    memory lower bound for "weakly" optimal algorithms (`run_injOn_separated`).
+6. **Is the title correct?** Not as a general claim, and not under the paper's definitions.
+   Under weak optimality (correctness only when the tasks so far are jointly satisfiable),
+   weakly optimal algorithms always exist, and for clause tasks over `{0,1}ⁿ` both halves hold:
+   every weakly optimal algorithm decides SAT (`clauses_decide_sat`), and every one needs
+   `2ⁿ − O(n)` bits of state (`clauses_memory`). More generally, whenever every subset of a finite
+   `Θ` is a feasible set, the state must carry all but `O(log |Θ|)` bits of `SAT_{1:t}`
+   (`two_pow_le_card_states`). Both halves fail for interval tasks, which a memoryless clamp
+   update handles (`title_fails_intervals`). See
+   [Is the title correct?](PROOF_CHECK.md#is-the-title-correct).
 
 ## Building
 
@@ -42,4 +51,5 @@ The toolchain is pinned to Lean `v4.36.0` and Mathlib `v4.36.0` (see `lean/lean-
 | `OptimalCL/Equivalence.lean` | Definition 8, Lemma 3 counterexample, repaired equivalence classes |
 | `OptimalCL/Memory.lean` | Definitions 9–11, Lemma 4, Theorem 2 and Corollary 2 counterexample, separation bound |
 | `OptimalCL/Intervals.lean` | 1-D interval tasks: a memoryless weakly optimal algorithm |
+| `OptimalCL/Title.lean` | Is the title correct? SAT reduction and perfect-memory bound for clause tasks |
 | `OptimalCL/Summary.lean` | Verdict table and `#print axioms` for every main result |
