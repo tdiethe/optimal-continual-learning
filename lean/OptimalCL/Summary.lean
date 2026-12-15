@@ -30,9 +30,20 @@ New results used to explain the verdicts:
 * `clampAlg_weaklyOptimal`, `clampAlg_no_decisionOracle`, `clampAlg_not_perfectMemory`: even
   under the natural repair (weak optimality) Lemma 4 and perfect memory fail, in the setting of
   Examples 1–2 with `d = 1`.
+
+Is the title correct? (`OptimalCL.Title`; under weak optimality)
+
+| Claim in the title   | Verdict                                       | Lean                                     |
+|----------------------|-----------------------------------------------|------------------------------------------|
+| (non-vacuity)        | weakly optimal algorithms always exist        | `interAlg_weaklyOptimal`                 |
+| "is NP-hard"         | true for clause tasks: they decide SAT        | `clauses_sat_iff`, `clauses_decide_sat`  |
+| "has perfect memory" | true for expressive classes, up to O(log N) bits | `comparable_of_run_eq`, `two_pow_le_card_states`, `clauses_memory` |
+| both together        | true for clause tasks                         | `title_clauses`                          |
+| in general           | false: interval tasks need no memory          | `title_fails_intervals`, `jumpAlg`       |
 -/
 import OptimalCL.Theorem1
 import OptimalCL.Intervals
+import OptimalCL.Title
 
 namespace OptimalCL
 
@@ -71,5 +82,15 @@ only on Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`). -/
 #print axioms clampAlg_weaklyOptimal
 #print axioms clampAlg_no_decisionOracle
 #print axioms clampAlg_not_perfectMemory
+#print axioms interAlg_weaklyOptimal
+#print axioms clauses_sat_iff
+#print axioms clauses_decide_sat
+#print axioms comparable_of_run_eq
+#print axioms choose_le_card_states
+#print axioms two_pow_le_card_states
+#print axioms clauses_expressive
+#print axioms clauses_memory
+#print axioms title_clauses
+#print axioms title_fails_intervals
 
 end OptimalCL
