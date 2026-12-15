@@ -7,6 +7,9 @@ A machine-checked proof audit of
 
 * [`PROOF_CHECK.md`](PROOF_CHECK.md): claim-by-claim verdicts, counterexamples and repairs.
 * [`lean/`](lean/): Lean 4 / Mathlib formalisation that backs every verdict.
+* [`note/optimal-cl-note.pdf`](note/optimal-cl-note.pdf) ([LaTeX source](note/optimal-cl-note.tex)):
+  a self-contained note on the changes, the answer to "is the title correct?", practical
+  implications for continual learning, and suggested corrections to the paper.
 
 ## Headline findings
 
@@ -38,6 +41,8 @@ cd lean
 lake exe cache get   # download prebuilt Mathlib
 lake build           # checks every proof; Summary.lean prints the axioms used
 ```
+
+To rebuild the note: `cd note && latexmk -pdf optimal-cl-note.tex`.
 
 The toolchain is pinned to Lean `v4.36.0` and Mathlib `v4.36.0` (see `lean/lean-toolchain` and
 `lean/lakefile.toml`).
