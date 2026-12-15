@@ -1,0 +1,626 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Lean identifiers, typewriter, breakable after `_' and `.'
+\ExplSyntaxOn
+\tl_new:N \l__note_lean_tl
+\NewDocumentCommand \lean { m }
+  {
+    \tl_set:Nx \l__note_lean_tl { \tl_to_str:n {#1} }
+    \use:x
+      {
+        \exp_not:N \tl_replace_all:Nnn \exp_not:N \l__note_lean_tl
+          { \c_underscore_str } { \c_underscore_str \exp_not:N \allowbreak }
+      }
+    \tl_replace_all:Nnn \l__note_lean_tl { . } { . \allowbreak }
+    \texttt { \l__note_lean_tl }
+  }
+\ExplSyntaxOff
+\setlength{\emergencystretch}{2em}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\repo}{https://github.com/tdiethe/optimal-continual-learning}
+\newcommand{\leanfile}[1]{\href{\repo/blob/main/lean/OptimalCL/#1.lean}{\texttt{#1.lean}}}
+
+% Notation
+\newcommand{\SAT}{\mathrm{SAT}}
+\newcommand{\Q}{\mathcal{Q}}
+\newcommand{\C}{\mathcal{C}}
+\newcommand{\A}{\mathcal{A}}
+\newcommand{\I}{\mathcal{I}}
+\newcommand{\Ath}{\hat{A}_\theta}
+\newcommand{\AI}{\hat{A}_I}
+\newcommand{\Phat}{\hat{P}}
+\newcommand{\symdiff}{\mathbin{\triangle}}
+\newcommand{\NP}{\mathsf{NP}}
+\newcommand{\Ptime}{\mathsf{P}}
+
+\title{Optimal continual learning, revisited:\\[2pt]
+\large a machine-checked audit of \emph{Optimal Continual Learning has Perfect Memory and is
+NP-hard}, and what it means in practice}
+\author{Companion note to \url{\repo}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We formalised the definitions and results of Knoblauch, Husain and Diethe~\cite{KHD20} in
+Lean~4 with Mathlib and checked every proof. Under the paper's Definition~5, an optimal continual
+learning (CL) algorithm exists if and only if the tasks' solution sets have the finite intersection
+property. As a result, the hardness results (Lemma~2, Theorem~1, Corollary~1, Example~1) are
+vacuous or trivial. Independently, the memory results (Theorem~2, Corollary~2) are false: we give
+a counterexample in which an optimal algorithm exists. Under a natural repair, \emph{weak
+optimality}, we prove that both claims of the title hold for an expressive task class (Boolean
+clauses): every weakly optimal algorithm decides SAT, and every one needs $2^n - O(n)$ bits of
+state. Both claims fail for structured classes such as intervals. The practical message is that
+the computational hardness of optimal CL is inherited from the offline multi-task problem, while
+the real price of learning sequentially is \emph{memory}. How much memory is needed depends on
+the structure of the family of feasible sets, not on the number of tasks.
+\end{abstract}
+
+\tableofcontents
+
+\section{Introduction}
+
+This note documents the two changes merged into the
+\href{\repo}{\texttt{optimal-continual-learning}} repository and draws out their practical
+consequences.
+
+\begin{enumerate}[label=\textbf{PR~\#\arabic*}, leftmargin=*, itemsep=2pt]
+  \item A claim-by-claim audit of~\cite{KHD20}: a Lean formalisation of the setting, verdicts,
+    counterexamples and repairs (Sections~\ref{sec:audit} and~\ref{sec:repairs}).
+  \item An answer to the question \emph{``is the title correct?''}, together with new
+    machine-checked theorems on hardness and memory under the repaired definition
+    (Section~\ref{sec:title}).
+\end{enumerate}
+
+Section~\ref{sec:implications} discusses practical implications and Section~\ref{sec:erratum}
+lists suggested corrections to the paper.
+
+\paragraph{What is machine-checked.} Every theorem below that carries a Lean name (in
+\lean{typewriter}) is proved in Lean~4 (v4.36.0) with Mathlib~\cite{mathlib,lean4}. The
+development contains no \lean{sorry}, and every result depends only on Lean's standard axioms
+(\lean{propext}, \lean{Classical.choice}, \lean{Quot.sound}). Mathlib has no theory of complexity
+classes. Statements about $\Ptime$, $\NP$ and running times are therefore argued informally and
+flagged as \emph{not formalised}; the logical reductions behind them are formalised. To reproduce
+the checks:
+\begin{center}
+\texttt{cd lean \&\& lake exe cache get \&\& lake build}
+\end{center}
+
+\section{Setting}\label{sec:setting}
+
+We follow the notation of~\cite{KHD20}. Its proofs never use the structure of the space of task
+distributions $\mathcal{P}(\mathcal{X}\times\mathcal{Y})$, so the formalisation keeps it abstract.
+
+\begin{definition}[Setting]
+A \emph{setting} consists of a parameter space $\Theta$, a task space $P$, a binary criterion
+$\C:\Theta\times P\to\{0,1\}$ and a class $\Q\subseteq P$ of admissible tasks. For a task $\Phat$
+let $\SAT(\Phat)=\{\theta:\C(\theta,\Phat)=1\}$, and let $\SAT_\Q=\{\SAT(\Phat):\Phat\in\Q\}$.
+For a finite task sequence (a \emph{history}) $H=(\Phat_1,\dots,\Phat_t)$, write
+\[
+  \SAT(H)=\SAT_{1:t}=\bigcap_{i\le t}\SAT(\Phat_i),\qquad \SAT(\varnothing)=\Theta .
+\]
+$H$ is \emph{admissible} if every $\Phat_i\in\Q$.
+\end{definition}
+
+\begin{definition}[CL algorithm; Definition~3 of~\cite{KHD20}]
+A CL algorithm $\A=(\Ath,\AI,\theta_0,I_0)$ with information space $\I$ updates
+\[
+  \theta_t=\Ath(\theta_{t-1},I_{t-1},\Phat_t),\qquad I_t=\AI(\theta_t,I_{t-1},\Phat_t).
+\]
+We write $\A(H)=(\theta_t,I_t)\in\Theta\times\I$ for the \emph{state} after history $H$.
+\end{definition}
+
+\begin{definition}[Optimality; Definition~5 of~\cite{KHD20}]\label{def:opt}
+$\A$ is \emph{optimal} if
+\begin{enumerate}[label=(\roman*)]
+  \item $\theta_t\in\SAT_{1:t}$ for every admissible history $(\Phat_1,\dots,\Phat_t)$; and
+  \item $\Ath(\theta',I',\Phat)=\Ath(\theta',I',\hat Q)$ and $\AI(\theta',I',\Phat)=\AI(\theta',I',\hat Q)$
+    whenever $\Phat,\hat Q\in\Q$ and $\SAT(\Phat)=\SAT(\hat Q)$.
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[Weak optimality; not in~\cite{KHD20}]\label{def:weak}
+$\A$ is \emph{weakly optimal} if (ii) holds and
+\begin{enumerate}[label=(\roman*$'$)]
+  \item $\theta_t\in\SAT_{1:t}$ for every admissible history with $\SAT_{1:t}\neq\varnothing$.
+\end{enumerate}
+\end{definition}
+
+Optimal algorithms are weakly optimal (\lean{Optimal.weaklyOptimal}). Weak optimality formalises
+``never forget unless forced to''. It is the reading under which the paper's search-to-decision
+arguments become meaningful.
+
+\section{The audit (PR \#1)}\label{sec:audit}
+
+\subsection{Root cause: Definition~5 forces the finite intersection property}
+
+\begin{theorem}[\lean{exists_optimal_iff_fip}, \lean{Optimal.fip}]\label{thm:fip}
+An optimal CL algorithm exists if and only if $\SAT_\Q$ has the \emph{finite intersection
+property} (FIP): $\SAT(H)\neq\varnothing$ for every admissible history $H$.
+\end{theorem}
+
+\begin{proof}
+Necessity: by~(i), $\theta_t\in\SAT(H)$. Sufficiency: the \emph{history algorithm}
+(\lean{historyAlg}) stores $I_t=(\SAT(\Phat_1),\dots,\SAT(\Phat_t))$ and outputs a point of
+their intersection, chosen by the axiom of choice. It depends on $\Phat$ only through
+$\SAT(\Phat)$, so~(ii) holds.
+\end{proof}
+
+Two tasks with disjoint solution sets therefore rule out optimal algorithms altogether. Two data
+sets with contradictory labels are an example. This one observation drives most of the verdicts
+below.
+
+\subsection{The hardness half}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Lemma~2 / Supp.~Cor.~1 are true but trivial} (\lean{lemma2_as_stated}). For an
+  optimal algorithm, $A\cap B\neq\varnothing$ for \emph{every} instance $A\in\SAT_\cap$,
+  $B\in\SAT_\Q$. The decision problem that optimal CL is claimed to solve always has the same
+  answer.
+\item \textbf{Supp.~Prop.~1 assumes its conclusion} (\lean{prop1_as_stated}). Its proof posits
+  a solver $f$ with $f(A,B)\in A\cap B$ on \emph{all} instances, so every instance is non-empty.
+  The correct search-to-decision reduction uses a solver that is correct on feasible instances,
+  \emph{plus a membership test} (\lean{prop1_repaired}).
+\item \textbf{Theorem~1, Corollary~1 and Example~1 are vacuous.} Both families in Theorem~1
+  contain disjoint sets. Two distinct points are disjoint polytopes, and the tropical
+  hypersurfaces of $\max(x_0,0)$ and $\max(x_0,1)$ are the disjoint hyperplanes $x_0=0$ and
+  $x_0=1$. By Theorem~\ref{thm:fip}, no optimal algorithm exists under the hypotheses
+  (\lean{theorem1_vacuous_polytopes}, \lean{theorem1_vacuous_tropical},
+  \lean{corollary1_vacuous}). In Example~1 (linear models, $\varepsilon$-tube criterion), the
+  one-point data sets $\{(e_0,0)\}$ and $\{(e_0,2\varepsilon+1)\}$ have disjoint solution sets
+  (\lean{example1_no_optimal}).
+\item \textbf{Supp.~Lemma~1 (``iff'') fails in the ``if'' direction} (\lean{suppLemma1_if_fails}).
+  Solving the $T$ optimisation instances gives condition~(i) only, not~(ii).
+\item \textbf{Complexity remarks (not formalised).} Deciding whether polytopes intersect is a
+  linear feasibility problem, solvable in polynomial time~\cite{Kha79}. The results of
+  Tiwary~\cite{Tiw08} concern \emph{computing} facet or vertex descriptions, not deciding
+  emptiness. So the polytope case of Theorem~1 is false unless $\Ptime=\NP$, and Example~1 is in
+  $\Ptime$ under weak optimality (store the data, solve an LP). Theobald~\cite{The06} shows that
+  deciding non-emptiness of an intersection of tropical hypersurfaces is $\NP$-hard when the number
+  of hypersurfaces is part of the input. With explicit encodings, this part of Theorem~1 survives
+  under weak optimality.
+\item \textbf{Lemma~1 is correct} (\lean{lemma1}, \lean{lemma1_converse}), and so is Supp.~Prop.~2
+  (\lean{prop2}). Lemma~1 is a \emph{logical} equivalence, however. Using it to transfer
+  \emph{computational} claims also needs efficient maps $\Phat\mapsto\SAT(\Phat)$ and back, which
+  the paper does not discuss.
+\end{itemize}
+
+\subsection{The memory half}
+
+Let $S(\theta)=\{A\in\SAT_\Q:\theta\in A\}$ and $E(\theta)=\bigcap S(\theta)$ (Definition~8).
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Lemma~3 is false.} Its proof reads $\theta'\in E(\theta)$ as ``$\theta'\in A\iff
+  \theta\in A$ for all $A\in\SAT_\Q$''. Only ``$\Leftarrow$'' follows, so
+  $E(\theta)=\{\theta':S(\theta)\subseteq S(\theta')\}$ is an up-set of a preorder, not an
+  equivalence class. For $\Theta=\{0,1\}$ and $\SAT_\Q=\{\Theta,\{0\}\}$ we get $E(1)=\Theta$
+  and $E(0)=\{0\}$, and all three bullets fail (\lean{lemma3_bullet1_false},
+  \lean{lemma3_bullet2_false}, \lean{lemma3_bullet3_false}). An optimal algorithm exists here
+  ($\theta_t\equiv0$, \lean{nested_optimal}), so this is not a vacuity artefact. All three bullets
+  hold for the genuine classes $[\theta]=\{\theta':S(\theta')=S(\theta)\}$
+  (\lean{Setting.cls_mem_iff}, \lean{Setting.cls_disjoint}, \lean{Setting.cls_subset_or_disjoint}).
+\item \textbf{Lemma~4 is true but trivial} (\lean{lemma4_as_stated}). Under the FIP, $h\equiv\Theta$
+  is a ``Decision Problem Oracle set'', so Lemma~4 gives no memory lower bound. Under weak
+  optimality it is false (\lean{clampAlg_no_decisionOracle}, Section~\ref{sec:intervals}).
+\item \textbf{Theorem~2 and Corollary~2 are false} (\lean{theorem2_counterexample},
+  \lean{corollary2_counterexample}). Take $\Theta=\Q=\mathbb{N}$ with $\SAT(n)=[n,\infty)$. Let
+  the algorithm carry no information ($\I$ a singleton) and update
+  \[
+    \theta_0=0,\qquad \theta_t=\begin{cases}\theta_{t-1}&\text{if } n_t<\theta_{t-1},\\
+    2n_t+2&\text{otherwise.}\end{cases}
+  \]
+  It is optimal, since $\theta_t>\max_{i\le t}n_i$. Assumptions~1--4 hold, and minimal
+  representations exist and are non-empty. Yet the histories $(a,a)$ and $(a,a+1)$ both end in
+  state $2a+2$, while $a\in\SAT_{1:2}$ for the first and $a\notin\SAT_{1:2}$ for the second.
+  So no decoder $h$ can satisfy $\SAT_{1:t}\supseteq h(\theta_t,I_t)\supseteq F\cap\SAT_{1:t}$
+  for any non-empty $F$; that is, perfect memory in the sense of Definition~11 fails under both
+  readings of its quantifier. The proofs break where the oracle property, which concerns single
+  sets $A\in\SAT_\Q$, is applied to the intersection $E(\theta)$, and where
+  $C_t\cap E(\theta)\neq\varnothing$ is turned into $\theta\in C_t$.
+\item \textbf{Example~2 is vacuous} (\lean{singletons_no_optimal}). $E(\theta)=\{\theta\}\in
+  \SAT_\Q$ for all $\theta$ puts disjoint singletons into $\SAT_\Q$.
+\end{itemize}
+
+\subsection{Summary of verdicts}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l l Y@{}}
+\toprule
+Paper statement & Verdict & Lean \\
+\midrule
+Lemma 1 (and converse) & correct & \lean{lemma1}, \lean{lemma1_converse} \\
+Supp.\ Prop.\ 2 & correct & \lean{prop2} \\
+Supp.\ Prop.\ 1 & assumes conclusion; repairable & \lean{prop1_as_stated}, \lean{prop1_repaired} \\
+Lemma 2 / Supp.\ Cor.\ 1 & true but trivial & \lean{lemma2_as_stated}, \lean{lemma2_repaired} \\
+Supp.\ Lemma 1 & ``if'' direction false & \lean{suppLemma1_if_fails} \\
+Theorem 1, Corollary 1 & vacuous & \lean{theorem1_vacuous_polytopes}, \lean{theorem1_vacuous_tropical}, \lean{corollary1_vacuous} \\
+Example 1 & vacuous; in $\Ptime$ after repair & \lean{example1_no_optimal} \\
+Lemma 3 & false; true for genuine classes & \lean{lemma3_bullet1_false} (etc.), \lean{Setting.cls_disjoint} \\
+Lemma 4 & true but trivial & \lean{lemma4_as_stated} \\
+Theorem 2, Corollary 2 & false & \lean{theorem2_counterexample}, \lean{corollary2_counterexample} \\
+Example 2 & vacuous & \lean{singletons_no_optimal} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Repairs (PRs \#1 and \#2)}\label{sec:repairs}
+
+\subsection{Weak optimality is never vacuous}
+
+\begin{proposition}[\lean{interAlg_weaklyOptimal}]\label{prop:interalg}
+In every setting, the algorithm with $\I=2^\Theta$, $I_0=\Theta$, $I_t=I_{t-1}\cap\SAT(\Phat_t)$,
+which outputs a point of $I_t$ when $I_t\neq\varnothing$ and keeps $\theta_{t-1}$ otherwise, is
+weakly optimal.
+\end{proposition}
+
+The proof is the same as for Theorem~\ref{thm:fip}: the invariant is $I_t=\SAT_{1:t}$
+(\lean{interAlg_run_snd}). Lemma~1 carries over to weak optimality (\lean{lemma1_weak}). Weak
+optimality also turns the search-to-decision reduction into a real one.
+
+\begin{proposition}[\lean{WeaklyOptimal.feasible_iff}, \lean{lemma2_repaired}]\label{prop:decide}
+If $\A$ is weakly optimal and $H$ is admissible, then $\SAT(H)\neq\varnothing\iff\theta_{|H|}\in\SAT(H)$.
+\end{proposition}
+
+Checking the right-hand side requires evaluating $\C(\theta_{|H|},\Phat_i)$ on every past task.
+
+\subsection{The state-separation theorem}
+
+The following is the correct form of the paper's memory intuition.
+
+\begin{theorem}[\lean{same_state_common_point}]\label{thm:sep}
+Let $\A$ be weakly optimal and $H,H',G$ admissible with $\A(H)=\A(H')$. If $\SAT(H)\cap\SAT(G)\neq
+\varnothing$ and $\SAT(H')\cap\SAT(G)\neq\varnothing$, then
+$\SAT(H)\cap\SAT(H')\cap\SAT(G)\neq\varnothing$.
+\end{theorem}
+
+\begin{proof}
+After $HG$ and $H'G$ the algorithm is in the same state, so it outputs the same $\theta$. By
+(i$'$), $\theta\in\SAT(H)\cap\SAT(G)$ and $\theta\in\SAT(H')\cap\SAT(G)$.
+\end{proof}
+
+Call $H,H'$ \emph{separated} if some admissible task meets $\SAT(H)$ and $\SAT(H')$ but not
+$\SAT(H)\cap\SAT(H')$.
+
+\begin{corollary}[\lean{run_injOn_separated}, \lean{card_le_of_separated}]
+For a weakly optimal $\A$, the map $H\mapsto\A(H)$ is injective on every family of pairwise
+separated admissible histories. Hence $|\Theta\times\I|$ is at least the size of any such family.
+\end{corollary}
+
+Nested histories ($\SAT(H')\subseteq\SAT(H)$) are never separated, and an algorithm may merge
+them. This is exactly what the counterexample to Theorem~2 does.
+
+\subsection{Intervals: optimal CL without memory}\label{sec:intervals}
+
+Let $\Theta=\mathbb{R}$ and let tasks be intervals $[a,b]$ with $a\le b$ (Example~1 with $d=1$, in
+effect). No optimal algorithm exists (\lean{intervals_no_optimal}). The clamp update
+\[
+  \theta_t=\max\bigl(a_t,\min(\theta_{t-1},b_t)\bigr)
+\]
+with no information state is weakly optimal (\lean{clampAlg_weaklyOptimal}). If $\theta_{t-1}$
+lies in $\SAT_{1:t-1}=[L,U]$ and $[L,U]\cap[a_t,b_t]\neq\varnothing$, the clamp lands in
+$[\max(L,a_t),\min(U,b_t)]$. Its state does not determine $\SAT_{1:t}$: after $[0,2]$ and after
+$[0,1]$ it is in the same state. Accordingly it violates Lemma~4 (\lean{clampAlg_no_decisionOracle})
+and Definition~11 (\lean{clampAlg_not_perfectMemory}), even though $E(\theta)=\{\theta\}\in\SAT_\Q$,
+which is the hypothesis of Example~2.
+
+\section{Is the title correct? (PR \#2)}\label{sec:title}
+
+\paragraph{Answer.} The title is not correct as a general claim, and the paper's arguments do not
+prove it under the paper's definitions (Section~\ref{sec:audit}). Under weak optimality, both
+halves are true for a natural, expressive task class and false for structured ones. A defensible
+title would be: \emph{optimal continual learning can require perfect memory and can be NP-hard,
+depending on the task class}. All results in this section are in~\leanfile{Title}.
+
+\subsection{NP-hardness: clause tasks}
+
+Let $\Theta=\{0,1\}^n$. A task is a clause $c$, a disjunction of literals $x_i=b$. Set
+$\C(\theta,c)=1$ iff $\theta$ satisfies $c$, and admit all clauses (\lean{clauses}). A CNF formula
+$\varphi=(c_1,\dots,c_m)$ is then a history, and $\SAT(\varphi)$ is its set of satisfying
+assignments.
+
+\begin{theorem}[\lean{clauses_sat_iff}, \lean{clauses_decide_sat}]\label{thm:sat}
+Let $\A$ be any weakly optimal CL algorithm for clause tasks, and let $\theta_m$ be its output
+after the clauses of $\varphi$. Then $\varphi(\theta_m)=1$ if and only if $\varphi$ is satisfiable.
+\end{theorem}
+
+\begin{proof}
+This is Proposition~\ref{prop:decide} for the history $\varphi$. Evaluating $\varphi(\theta_m)$
+takes linear time.
+\end{proof}
+
+\begin{corollary}[not formalised]
+If some weakly optimal CL algorithm for clause tasks computes $\varphi\mapsto\theta_m$ in
+polynomial time, then $\mathrm{SAT}\in\Ptime$. Equivalently, unless $\Ptime=\NP$, no weakly
+optimal CL algorithm for clause tasks runs in polynomial time. The same holds with tasks
+restricted to $3$-clauses.
+\end{corollary}
+
+\subsection{Perfect memory: expressive task classes}
+
+\begin{definition}[\lean{Setting.Expressive}]
+A setting is \emph{expressive} if every $A\subseteq\Theta$ equals $\SAT(H)$ for some admissible
+history $H$.
+\end{definition}
+
+Clause tasks are expressive (\lean{clauses_expressive}): $A$ is the solution set of the CNF
+$\bigwedge_{z\notin A}(x\neq z)$, where $x\neq z$ is the clause $\bigvee_i(x_i=\lnot z_i)$.
+
+\begin{theorem}[\lean{comparable_of_run_eq}]\label{thm:chain}
+In an expressive setting, if two admissible histories lead a weakly optimal algorithm to the same
+state, then their solution sets are nested: $\SAT(H)\subseteq\SAT(H')$ or $\SAT(H')\subseteq\SAT(H)$.
+\end{theorem}
+
+\begin{proof}
+Otherwise, pick $G$ with $\SAT(G)=\SAT(H)\symdiff\SAT(H')$. Then $G$ meets $\SAT(H)$ (in
+$\SAT(H)\setminus\SAT(H')$) and $\SAT(H')$, but not $\SAT(H)\cap\SAT(H')$. This contradicts
+Theorem~\ref{thm:sep}.
+\end{proof}
+
+\begin{theorem}[\lean{choose_le_card_states}, \lean{two_pow_le_card_states}]\label{thm:count}
+In an expressive setting with $|\Theta|=N<\infty$, every weakly optimal algorithm satisfies
+\[
+  \binom{N}{\lfloor N/2\rfloor}\;\le\;|\Theta\times\I|,
+  \qquad\text{hence}\qquad
+  2^N\le (N+1)\,N\,|\I| .
+\]
+\end{theorem}
+
+\begin{proof}
+The $\lfloor N/2\rfloor$-subsets of $\Theta$ form an antichain (Sperner~\cite{Spe28}). Histories
+realising them must reach pairwise distinct states by Theorem~\ref{thm:chain}. Moreover
+$2^N=\sum_k\binom Nk\le(N+1)\binom N{\lfloor N/2\rfloor}$.
+\end{proof}
+
+So the information state carries at least $N-\log_2(N(N+1))$ bits. Storing $\SAT_{1:t}$ exactly
+takes $N$ bits, which Proposition~\ref{prop:interalg} achieves. Optimal CL on an expressive
+class therefore needs \emph{perfect memory up to $O(\log N)$ bits}. Theorem~\ref{thm:chain} rules out
+only non-nested pairs, and nested histories can share a state (as in the counterexample to
+Theorem~2). So this is perfect memory ``up to a chain'', not Definition~11 verbatim.
+
+\begin{corollary}[\lean{clauses_memory}]\label{cor:clauses}
+Every weakly optimal CL algorithm for clause tasks over $n$ variables satisfies
+$2^{2^n}\le(2^n+1)\,2^n\,|\I|$, i.e.\ it needs at least $2^n-2n-1$ bits of state.
+\end{corollary}
+
+\begin{theorem}[\lean{title_clauses}]
+For clause tasks over $n$ variables: weakly optimal algorithms exist; each of them decides SAT
+(Theorem~\ref{thm:sat}); and each of them satisfies Corollary~\ref{cor:clauses}.
+\end{theorem}
+
+\subsection{How memory grows with the number of tasks}\label{sec:horizon}
+
+Corollary~\ref{cor:clauses} uses histories with up to $2^n$ clauses. The practically relevant
+question is how much memory is needed after $T$ tasks. Theorem~\ref{thm:chain} answers it
+directly. Only the counting step below is not formalised.
+
+\begin{proposition}[from \lean{comparable_of_run_eq}; counting not formalised]\label{prop:horizon}
+For clause tasks over $n$ variables, a weakly optimal algorithm reaches at least
+$\binom{2^n}{T}$ distinct states after exactly $T\le 2^n$ tasks. Hence
+\[
+  \log_2|\I|\;\ge\;\log_2\binom{2^n}{T}-n\;\ge\;T\,(n-\log_2T)-n .
+\]
+\end{proposition}
+
+\begin{proof}
+For a $T$-subset $Z\subseteq\{0,1\}^n$, let $H_Z$ be the $T$ clauses $(x\neq z)_{z\in Z}$, so
+that $\SAT(H_Z)=\Theta\setminus Z$. For $Z\neq Z'$ with $|Z|=|Z'|$, the complements are not
+nested. By Theorem~\ref{thm:chain}, $\A(H_Z)\neq\A(H_{Z'})$. Finally,
+$\binom NT\ge(N/T)^T$.
+\end{proof}
+
+Replaying the $T$ clauses costs at most $T\,n\log_2 3$ bits, since each variable is absent,
+positive or negative. For $T\le 2^{n/2}$ the lower bound is at least $Tn/2-n$. \emph{Replay is
+therefore optimal up to a constant factor}, asymptotically about $2\log_2 3\approx3.2$.
+
+\begin{corollary}[forced forgetting under a fixed budget]\label{cor:budget}
+If $\A$ has at most $2^B$ information states and $\binom{2^n}{T}>2^{n+B}$ (in particular if
+$T(n-\log_2T)>n+B$), then $\A$ is not weakly optimal. Concretely, there are histories $H_Z$ and
+$H_{Z'}$ of length $T$ and a continuation $G$ with $\SAT(G)=Z\symdiff Z'$ such that $H_ZG$ and
+$H_{Z'}G$ are both satisfiable, yet $\A$ outputs an infeasible parameter after one of them.
+\end{corollary}
+
+\subsection{Where the title fails}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Intervals:} a memoryless weakly optimal algorithm with $O(1)$ work per task
+    (\lean{title_fails_intervals}, Section~\ref{sec:intervals}).
+  \item \textbf{Rays} $[n,\infty)\subseteq\mathbb{N}$: a memoryless \emph{optimal} algorithm
+    (\lean{theorem2_counterexample}).
+  \item \textbf{Axis-aligned boxes} in $\mathbb{R}^d$: the coordinatewise clamp is weakly optimal
+    and memoryless (not formalised; it follows from the interval case coordinate by coordinate).
+  \item \textbf{Polytopes / Example~1:} weakly optimal CL is in $\Ptime$ via replay and linear
+    programming (not formalised).
+\end{itemize}
+
+None of these classes is expressive. In each, the reachable feasible sets are structured
+(chains, intervals, convex sets).
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l Y Y@{}}
+\toprule
+Claim & Literal Definition~5 & Weak optimality \\
+\midrule
+``is NP-hard'' & not established (vacuous or trivial) &
+  true for clause tasks (\lean{clauses_decide_sat}); false for intervals and polytopes \\
+``has perfect memory'' & false (\lean{theorem2_counterexample}) &
+  true up to $O(\log N)$ bits for expressive classes (\lean{two_pow_le_card_states},
+  \lean{clauses_memory}); false for intervals and rays \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Practical implications}\label{sec:implications}
+
+The results are worst-case statements about \emph{task families} with a binary feasibility
+criterion. They say nothing about any particular benchmark. They do, however, separate what is
+intrinsic to continual learning from what is not.
+
+\subsection{Computation: CL is as hard as the joint problem, and no harder}
+
+There are reductions in both directions between weakly optimal CL and the \emph{offline}
+multi-task feasibility problem ``find $\theta\in\bigcap_i\SAT(\Phat_i)$, or report that none
+exists''.
+\begin{itemize}[leftmargin=*]
+  \item \emph{Offline $\to$ CL} (Proposition~\ref{prop:decide}, machine-checked): feed the tasks
+    to any weakly optimal algorithm and test the output.
+  \item \emph{CL $\to$ offline} (Proposition~\ref{prop:interalg}): store everything (replay) and
+    call an offline solver once per task.
+\end{itemize}
+So the time complexity of weakly optimal CL equals that of joint training, up to a factor $T$
+(not formalised). NP-hardness is a property of the joint objective, not of sequential learning.
+Where joint training is tractable, for example convex problems such as Example~1, weakly
+optimal CL is tractable too, \emph{provided memory is allowed}. Where joint training is already
+hard (e.g.\ exact feasibility for non-convex models), CL inherits that hardness and does not add
+to it. A CL-specific algorithmic trick cannot beat the offline problem in the worst case.
+
+\subsection{Memory is the real price of learning sequentially}
+
+On expressive task families, any weakly optimal method must keep almost all the information
+needed to reconstruct $\SAT_{1:t}$ (Theorem~\ref{thm:count}). That information grows linearly in
+the number of tasks, at least while $T\ll2^n$ (Proposition~\ref{prop:horizon}).
+\begin{itemize}[leftmargin=*]
+  \item \emph{Fixed-size state forces forgetting.} Consider any method whose full state, meaning
+    parameters plus auxiliary statistics at the precision actually stored, has a fixed size of
+    $B$ bits. On an expressive family it must fail on some satisfiable sequence once
+    $T(n-\log_2T)>n+B$ (Corollary~\ref{cor:budget}). This covers regularisation-based methods with
+    fixed-size summaries, such as EWC~\cite{EWC}, SI~\cite{SI}, fixed-size variational
+    posteriors~\cite{VCL} and fixed-size buffers. Such methods can only avoid forgetting by
+    exploiting structure in the task family.
+  \item \emph{Replay is necessary in the worst case, and not wasteful.} For clause tasks with
+    $T\le2^{n/2}$, replaying the tasks is within a constant factor of the lower bound
+    (Section~\ref{sec:horizon}). This gives a theoretical basis for the empirical strength of
+    replay~\cite{Rol19}.
+\end{itemize}
+
+\subsection{Structure, not the number of tasks, determines memory}
+
+What forces memory is how many pairwise \emph{separated} histories a task family admits: histories
+whose feasible sets are not nested and can be told apart by a future task. Neither the number of
+tasks nor the dimension of $\Theta$ matters as such.
+\begin{itemize}[leftmargin=*]
+  \item If new tasks typically \emph{refine} old ones, so that feasible sets form a chain (for
+    example a curriculum of tightening requirements), memoryless updates can be optimal (rays).
+  \item One-dimensional and axis-aligned (box) constraints need no memory: clamping suffices.
+  \item If tasks cut the feasible region in mutually incomparable ways, memory must grow.
+\end{itemize}
+The separation corollary (\lean{card_le_of_separated}) is a practical tool here. To lower-bound
+the memory any no-forgetting method needs on a given task family, exhibit a large family of
+pairwise separated histories.
+
+\subsection{Continuous parameters: what ``memory'' should mean}
+
+Counting arguments are vacuous for $\Theta=\mathbb{R}^d$, because a single real number can encode
+an entire finite history. Meaningful memory lower bounds for continuous models must therefore be
+stated in a finite-precision (bit) model, or must impose regularity, such as continuity, on the
+update maps. The set-based Definition~11 of~\cite{KHD20} tried to capture memory without such a
+model, and Theorem~2 shows this does not work. Since real implementations store parameters at
+finite precision, the finite results above are the relevant ones. Whether a realistic family
+(e.g.\ slabs $|y-\theta^\top x|\le\varepsilon$ in $\mathbb{R}^d$, $d\ge2$) forces memory growth
+under a bit model is open.
+
+\subsection{Which definitions to use}
+
+\begin{itemize}[leftmargin=*]
+  \item Use \emph{weak optimality}. Literal optimality is unattainable whenever two tasks
+    conflict (Theorem~\ref{thm:fip}), as with contradictory or noisy labels, which is the usual
+    case in practice.
+  \item Use genuine equivalence classes $[\theta]$ rather than $E(\theta)$.
+  \item State complexity claims with explicit encodings of tasks and parameters. Lemma~1 alone
+    does not transfer running times.
+\end{itemize}
+
+\section{Suggested corrections to~\texorpdfstring{\cite{KHD20}}{the paper}}\label{sec:erratum}
+
+\begin{enumerate}[leftmargin=*]
+  \item Qualify the title, e.g.\ ``Optimal continual learning can require perfect memory and can
+    be NP-hard''.
+  \item Replace Definition~5(i) by weak optimality (Definition~\ref{def:weak}). Otherwise, add
+    the FIP as an explicit hypothesis and drop the hardness section.
+  \item Restate Lemma~2 / Supp.~Prop.~1 with a membership test (\lean{lemma2_repaired}).
+  \item Theorem~1: drop the polytope case (polynomial unless $\Ptime=\NP$). Keep the tropical
+    case with explicit encodings, and add clause tasks (Theorem~\ref{thm:sat}) as a clean
+    instance. Example~1 is in $\Ptime$ under the repair.
+  \item Lemma~3: state it for the classes $[\theta]$.
+  \item Replace Lemma~4, Theorem~2 and Corollary~2 by the separation theorem
+    (Theorem~\ref{thm:sep}) and the expressive-class bounds (Theorems~\ref{thm:chain}
+    and~\ref{thm:count}).
+  \item Example~2: note that it is vacuous under Definition~5, and that its $d=1$ case admits a
+    memoryless weakly optimal algorithm (Section~\ref{sec:intervals}).
+\end{enumerate}
+
+\appendix
+\section{Map of the formalisation}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l Y@{}}
+\toprule
+File & Contents \\
+\midrule
+\leanfile{Basic} & settings, $\SAT$, $\SAT_\Q$, $\SAT_\cap$, CL algorithms, optimality, weak optimality \\
+\leanfile{Lemma1} & Lemma 1, its converse, the weak version \\
+\leanfile{Hardness} & Lemma 2, Supp.\ Props.\ 1--2, Supp.\ Lemma 1, existence $\iff$ FIP \\
+\leanfile{Theorem1} & Theorem 1 (polytopes, tropical), Corollary 1, Example 1 \\
+\leanfile{Equivalence} & Definition 8, Lemma 3 counterexample, genuine classes \\
+\leanfile{Memory} & Definitions 9--11, Lemma 4, Theorem 2 / Corollary 2 counterexample, separation \\
+\leanfile{Intervals} & interval tasks and the memoryless clamp algorithm \\
+\leanfile{Title} & existence, SAT reduction, expressive-class memory bounds, \lean{title_clauses} \\
+\leanfile{Summary} & verdict tables and \texttt{\#print axioms} for every main result \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{thebibliography}{99}
+\bibitem{KHD20} J.~Knoblauch, H.~Husain and T.~Diethe.
+  Optimal continual learning has perfect memory and is NP-hard.
+  In \emph{Proc.\ ICML}, PMLR 119, 2020. arXiv:2006.05188.
+\bibitem{lean4} L.~de~Moura and S.~Ullrich.
+  The Lean 4 theorem prover and programming language. In \emph{Proc.\ CADE-28}, 2021.
+\bibitem{mathlib} The mathlib Community.
+  The Lean mathematical library. In \emph{Proc.\ CPP}, 2020.
+\bibitem{Kha79} L.~G.~Khachiyan.
+  A polynomial algorithm in linear programming. \emph{Soviet Math.\ Dokl.}, 20:191--194, 1979.
+\bibitem{Tiw08} H.~R.~Tiwary.
+  On the hardness of computing intersection, union and Minkowski sum of polytopes.
+  \emph{Discrete Comput.\ Geom.}, 40(3):469--479, 2008.
+\bibitem{The06} T.~Theobald.
+  On the frontiers of polynomial computations in tropical geometry.
+  \emph{J.\ Symbolic Comput.}, 41(12):1360--1375, 2006.
+\bibitem{Spe28} E.~Sperner.
+  Ein Satz \"uber Untermengen einer endlichen Menge. \emph{Math.\ Z.}, 27:544--548, 1928.
+\bibitem{EWC} J.~Kirkpatrick et al.
+  Overcoming catastrophic forgetting in neural networks. \emph{PNAS}, 114(13):3521--3526, 2017.
+\bibitem{SI} F.~Zenke, B.~Poole and S.~Ganguli.
+  Continual learning through synaptic intelligence. In \emph{Proc.\ ICML}, 2017.
+\bibitem{VCL} C.~V.~Nguyen, Y.~Li, T.~D.~Bui and R.~E.~Turner.
+  Variational continual learning. In \emph{Proc.\ ICLR}, 2018.
+\bibitem{Rol19} D.~Rolnick, A.~Ahuja, J.~Schwarz, T.~Lillicrap and G.~Wayne.
+  Experience replay for continual learning. In \emph{Proc.\ NeurIPS}, 2019.
+\end{thebibliography}
+
+\end{document}

@@ -1,1 +1,7 @@
 lean/.lake/
+note/*.aux
+note/*.log
+note/*.out
+note/*.toc
+note/*.fls
+note/*.fdb_latexmk
