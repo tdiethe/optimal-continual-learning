@@ -57,4 +57,5 @@ The toolchain is pinned to Lean `v4.36.0` and Mathlib `v4.36.0` (see `lean/lean-
 | `OptimalCL/Memory.lean` | Definitions 9–11, Lemma 4, Theorem 2 and Corollary 2 counterexample, separation bound |
 | `OptimalCL/Intervals.lean` | 1-D interval tasks: a memoryless weakly optimal algorithm |
 | `OptimalCL/Title.lean` | Is the title correct? SAT reduction and perfect-memory bound for clause tasks |
+| `OptimalCL/Horizon.lean` | Memory after `T` tasks; a fixed memory budget forces forgetting |
 | `OptimalCL/Summary.lean` | Verdict table and `#print axioms` for every main result |

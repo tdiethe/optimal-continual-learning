@@ -95,8 +95,9 @@ consequences.
     (Section~\ref{sec:title}).
 \end{enumerate}
 
-Section~\ref{sec:implications} discusses practical implications and Section~\ref{sec:erratum}
-lists suggested corrections to the paper.
+A later change formalises how memory must grow with the number of tasks
+(Section~\ref{sec:horizon}, \leanfile{Horizon}). Section~\ref{sec:implications} discusses
+practical implications and Section~\ref{sec:erratum} lists suggested corrections to the paper.
 
 \paragraph{What is machine-checked.} Every theorem below that carries a Lean name (in
 \lean{typewriter}) is proved in Lean~4 (v4.36.0) with Mathlib~\cite{mathlib,lean4}. The
@@ -333,7 +334,8 @@ which is the hypothesis of Example~2.
 prove it under the paper's definitions (Section~\ref{sec:audit}). Under weak optimality, both
 halves are true for a natural, expressive task class and false for structured ones. A defensible
 title would be: \emph{optimal continual learning can require perfect memory and can be NP-hard,
-depending on the task class}. All results in this section are in~\leanfile{Title}.
+depending on the task class}. All results in this section are in~\leanfile{Title}
+and~\leanfile{Horizon}.
 
 \subsection{NP-hardness: clause tasks}
 
@@ -415,33 +417,46 @@ For clause tasks over $n$ variables: weakly optimal algorithms exist; each of th
 
 Corollary~\ref{cor:clauses} uses histories with up to $2^n$ clauses. The practically relevant
 question is how much memory is needed after $T$ tasks. Theorem~\ref{thm:chain} answers it
-directly. Only the counting step below is not formalised.
+directly.
 
-\begin{proposition}[from \lean{comparable_of_run_eq}; counting not formalised]\label{prop:horizon}
+\begin{proposition}[\lean{clauses_horizon_injOn}, \lean{clauses_horizon_states}, \lean{clauses_horizon_card}, \lean{clauses_horizon_bits}]\label{prop:horizon}
 For clause tasks over $n$ variables, a weakly optimal algorithm reaches at least
-$\binom{2^n}{T}$ distinct states after exactly $T\le 2^n$ tasks. Hence
+$\binom{2^n}{T}$ distinct states after exactly $T$ tasks, so $\binom{2^n}{T}\le2^n|\I|$. Hence,
+for $T\le2^n$,
 \[
-  \log_2|\I|\;\ge\;\log_2\binom{2^n}{T}-n\;\ge\;T\,(n-\log_2T)-n .
+  2^{nT}\;\le\;T^T\,2^n\,|\I|,\qquad\text{i.e.}\qquad
+  \log_2|\I|\;\ge\;T\,(n-\log_2T)-n .
 \]
 \end{proposition}
 
 \begin{proof}
-For a $T$-subset $Z\subseteq\{0,1\}^n$, let $H_Z$ be the $T$ clauses $(x\neq z)_{z\in Z}$, so
-that $\SAT(H_Z)=\Theta\setminus Z$. For $Z\neq Z'$ with $|Z|=|Z'|$, the complements are not
-nested. By Theorem~\ref{thm:chain}, $\A(H_Z)\neq\A(H_{Z'})$. Finally,
-$\binom NT\ge(N/T)^T$.
+For a $T$-subset $Z\subseteq\{0,1\}^n$, let $H_Z$ be the $T$ clauses $(x\neq z)_{z\in Z}$
+(\lean{avoidAll}), so that $\SAT(H_Z)=\Theta\setminus Z$ (\lean{SATseq_avoidAll}). For
+$Z\neq Z'$ with $|Z|=|Z'|$, the complements are not nested, so $\A(H_Z)\neq\A(H_{Z'})$ by
+Theorem~\ref{thm:chain}. Finally, $N^T\le T^T\binom NT$ for $T\le N$
+(\lean{pow_le_pow_mul_choose}): multiply the factorwise bounds $N(T-i)\le T(N-i)$ over
+$i<T$, which gives $N^T\,T!\le T^T\,N(N-1)\cdots(N-T+1)=T^T\,T!\binom NT$.
 \end{proof}
 
 Replaying the $T$ clauses costs at most $T\,n\log_2 3$ bits, since each variable is absent,
 positive or negative. For $T\le 2^{n/2}$ the lower bound is at least $Tn/2-n$. \emph{Replay is
 therefore optimal up to a constant factor}, asymptotically about $2\log_2 3\approx3.2$.
 
-\begin{corollary}[forced forgetting under a fixed budget]\label{cor:budget}
-If $\A$ has at most $2^B$ information states and $\binom{2^n}{T}>2^{n+B}$ (in particular if
-$T(n-\log_2T)>n+B$), then $\A$ is not weakly optimal. Concretely, there are histories $H_Z$ and
-$H_{Z'}$ of length $T$ and a continuation $G$ with $\SAT(G)=Z\symdiff Z'$ such that $H_ZG$ and
-$H_{Z'}G$ are both satisfiable, yet $\A$ outputs an infeasible parameter after one of them.
+\begin{corollary}[forced forgetting under a fixed budget; \lean{clauses_forced_forgetting}, \lean{clauses_forced_forgetting_bits}, \lean{not_weaklyOptimal_of_card_lt}]\label{cor:budget}
+Let $\A$ be \emph{any} CL algorithm for clause tasks over $n$ variables, with no optimality
+assumed. Suppose $2^n|\I|<\binom{2^n}{T}$, or, for $T\le2^n$, $T^T\,2^n\,|\I|<2^{nT}$. With
+$|\I|\le2^B$, the second condition holds whenever $T(n-\log_2T)>n+B$. Then there is a
+satisfiable clause sequence of length at most $T+2^n$ after which $\A$ outputs a parameter that
+violates one of the clauses seen. In particular $\A$ is not weakly optimal.
 \end{corollary}
+
+\begin{proof}
+By pigeonhole, two $T$-subsets $Z\neq Z'$ give the same state $\A(H_Z)=\A(H_{Z'})$. Let $G$ be the
+at most $2^n$ clauses with $\SAT(G)=Z\symdiff Z'$. Both $H_ZG$ and $H_{Z'}G$ are satisfiable,
+by a point of $Z'\setminus Z$ and of $Z\setminus Z'$ respectively. But
+$\SAT(H_Z)\cap\SAT(H_{Z'})\cap\SAT(G)=\varnothing$, and $\A$ outputs the same $\theta$ after
+$H_ZG$ and $H_{Z'}G$. So $\theta$ is infeasible for one of them (\lean{forgets_of_same_state}).
+\end{proof}
 
 \subsection{Where the title fails}
 
@@ -590,6 +605,7 @@ File & Contents \\
 \leanfile{Memory} & Definitions 9--11, Lemma 4, Theorem 2 / Corollary 2 counterexample, separation \\
 \leanfile{Intervals} & interval tasks and the memoryless clamp algorithm \\
 \leanfile{Title} & existence, SAT reduction, expressive-class memory bounds, \lean{title_clauses} \\
+\leanfile{Horizon} & memory after $T$ tasks, forced forgetting under a fixed budget \\
 \leanfile{Summary} & verdict tables and \texttt{\#print axioms} for every main result \\
 \bottomrule
 \end{tabularx}

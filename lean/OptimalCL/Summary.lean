@@ -40,10 +40,18 @@ Is the title correct? (`OptimalCL.Title`; under weak optimality)
 | "has perfect memory" | true for expressive classes, up to O(log N) bits | `comparable_of_run_eq`, `two_pow_le_card_states`, `clauses_memory` |
 | both together        | true for clause tasks                         | `title_clauses`                          |
 | in general           | false: interval tasks need no memory          | `title_fails_intervals`, `jumpAlg`       |
+
+Memory growth with the number of tasks `T` (`OptimalCL.Horizon`, clause tasks over `n` variables):
+
+* `clauses_horizon_states`: a weakly optimal algorithm reaches `≥ C(2ⁿ, T)` states after `T` tasks;
+  `clauses_horizon_bits`: `2^(n T) ≤ T^T · 2ⁿ · |ℐ|` for `T ≤ 2ⁿ`.
+* `clauses_forced_forgetting`, `clauses_forced_forgetting_bits`: any CL algorithm with fewer states
+  outputs an infeasible parameter on some satisfiable sequence of length `≤ T + 2ⁿ`.
 -/
 import OptimalCL.Theorem1
 import OptimalCL.Intervals
 import OptimalCL.Title
+import OptimalCL.Horizon
 
 namespace OptimalCL
 
@@ -92,5 +100,15 @@ only on Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`). -/
 #print axioms clauses_memory
 #print axioms title_clauses
 #print axioms title_fails_intervals
+#print axioms pow_le_pow_mul_choose
+#print axioms forgets_of_same_state
+#print axioms SATseq_avoidAll
+#print axioms clauses_horizon_injOn
+#print axioms clauses_horizon_states
+#print axioms clauses_horizon_card
+#print axioms clauses_horizon_bits
+#print axioms clauses_forced_forgetting
+#print axioms clauses_forced_forgetting_bits
+#print axioms not_weaklyOptimal_of_card_lt
 
 end OptimalCL

@@ -6,4 +6,5 @@ import OptimalCL.Equivalence
 import OptimalCL.Memory
 import OptimalCL.Intervals
 import OptimalCL.Title
+import OptimalCL.Horizon
 import OptimalCL.Summary

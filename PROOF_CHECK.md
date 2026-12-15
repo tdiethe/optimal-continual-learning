@@ -329,6 +329,17 @@ satisfies `2^(2ⁿ) ≤ (2ⁿ + 1) · 2ⁿ · |ℐ|` (`clauses_memory`), so it n
 bits of state. This is exponential in the size of a single task. The bound concerns information,
 not computation: it holds for every weakly optimal algorithm, efficient or not.
 
+**Memory after `T` tasks** (`lean/OptimalCL/Horizon.lean`). The histories of `T` clauses
+`(x ≠ z)_{z ∈ Z}`, one for each `T`-set `Z` of assignments, have pairwise non-nested solution sets
+`Θ \ Z`. So a weakly optimal algorithm reaches at least `C(2ⁿ, T)` distinct states after exactly
+`T` tasks (`clauses_horizon_states`). For `T ≤ 2ⁿ` this gives `2^(nT) ≤ T^T · 2ⁿ · |ℐ|`, i.e. at
+least `T (n − log₂ T) − n` bits of state (`clauses_horizon_bits`). Memory must therefore grow
+linearly with the number of tasks. For `T ≤ 2^(n/2)`, replaying the tasks (about `T n log₂ 3`
+bits) is optimal up to a constant factor. Conversely, *any* CL algorithm with fewer states, optimal or not, outputs an
+infeasible parameter on some satisfiable sequence of at most `T + 2ⁿ` clauses
+(`clauses_forced_forgetting`, `clauses_forced_forgetting_bits`). A fixed memory budget forces
+forgetting.
+
 The state need not determine `SAT_{1:t}` exactly, because nested histories may share a state (as
 in `jumpAlg`). So the result is "perfect memory up to a chain", not Definition 11 verbatim.
 Perfect memory is not universal either. Interval tasks admit a weakly optimal algorithm with no
