@@ -58,14 +58,14 @@
 \title{Optimal continual learning, revisited:\\[2pt]
 \large a machine-checked audit of \emph{Optimal Continual Learning has Perfect Memory and is
 NP-hard}, and what it means in practice}
-\author{Companion note to \url{\repo}}
-\date{\today}
+\author{Jeremias Knoblauch \and Hisham Husain \and Tom Diethe}
+\date{\today\\[4pt]\small Companion note to \url{\repo}}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We formalised the definitions and results of Knoblauch, Husain and Diethe~\cite{KHD20} in
+We formalised the definitions and results of our ICML 2020 paper~\cite{KHD20} in
 Lean~4 with Mathlib and checked every proof. Under the paper's Definition~5, an optimal continual
 learning (CL) algorithm exists if and only if the tasks' solution sets have the finite intersection
 property. As a result, the hardness results (Lemma~2, Theorem~1, Corollary~1, Example~1) are
@@ -587,6 +587,17 @@ under a bit model is open.
   \item Example~2: note that it is vacuous under Definition~5, and that its $d=1$ case admits a
     memoryless weakly optimal algorithm (Section~\ref{sec:intervals}).
 \end{enumerate}
+
+\section*{Use of AI assistance}
+\addcontentsline{toc}{section}{Use of AI assistance}
+
+The Lean formalisation, the claim-by-claim audit in the repository and drafts of this note were
+produced with the assistance of Claude Code, an AI coding assistant developed by Anthropic.
+Every result cited here with a Lean name is checked by Lean's kernel, so its correctness does not
+depend on trusting the assistant. That covers the formal statements, the counterexamples and the
+bounds. Statements marked \emph{not formalised}, namely the complexity-theoretic claims and the
+remarks on boxes and polytopes, rest on the arguments given in the text. So does the arithmetic
+comparing the memory bounds with the cost of replay.
 
 \appendix
 \section{Map of the formalisation}
